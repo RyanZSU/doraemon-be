@@ -1,6 +1,6 @@
 # doraemon-be
 
-微信小程序「家用百宝箱」的后端服务。首批功能是**微信登录 + 用户资料**，后续以模块方式陆续加入打卡、日记等小工具。
+微信小程序「家用百宝箱」的后端服务。首批功能是**微信登录 + 用户资料**，以及**每月回办公室比例统计**；后续以模块方式陆续加入打卡、日记等小工具。
 
 - **技术栈**：NestJS 12（TypeScript，ESM）+ Mongoose 9 + JWT
 - **数据库**：Azure DocumentDB（MongoDB vCore，原 Azure Cosmos DB for MongoDB vCore）
@@ -55,6 +55,7 @@ src/
     auth/                      微信登录、手机号+密码、access_token 缓存、JWT 策略
     invites/                   一次性邀请码（注册门槛）
     users/                     用户资料、User Schema
+    attendance/                每月出勤日历与回办公室比例统计
     health/                    /api/health（含 Mongo ping）、/api/health/live
   scripts/create-invites.ts    本地生成邀请码（不暴露成 HTTP 接口）
 deploy/
@@ -119,6 +120,9 @@ npm run start:dev
 | POST | `/api/auth/password-login` | 否 | 手机号 + 密码登录 |
 | GET | `/api/users/me` | Bearer | 当前用户资料 |
 | PATCH | `/api/users/me` | Bearer | 更新昵称、头像、自填微信号 |
+| GET | `/api/attendance/{month}` | Bearer | 某月出勤日历与统计（`month` 如 `2026-11`） |
+| PUT | `/api/attendance/{date}` | Bearer | 设置某天状态，返回整月日历与统计 |
+| DELETE | `/api/attendance/{date}` | Bearer | 清除某天标记，恢复默认 |
 | GET | `/api/health/live` | 否 | 存活检查（不查库） |
 | GET | `/api/health` | 否 | 就绪检查（Mongo ping，失败返回 503） |
 
@@ -185,6 +189,38 @@ npm run invite:create -- --count 3 --note "亲戚" --days 30
 ```
 
 连接串依次读取 `--mongo-uri`、`MONGODB_URI`、`.env.local`/`.env`、`.secrets/mongo-connection-string.txt`；脚本只打印脱敏后的目标主机与库名。
+
+### WIO Tracker（回办公室统计）
+
+按天记录状态，服务端按自然月统计（包含尚未到来的日期）：
+
+| 状态值 | 含义 | Android 颜色 |
+| --- | --- | --- |
+| `office` | 办公室（整天） | 绿色 |
+| `home` | 居家办公（整天）；**工作日默认值** | 蓝色 |
+| `holiday` | 周末/节假日；**周末默认值**，也可手动把工作日标为假期、把周末标为调休上班 | 灰色 |
+| `leave_full` | 请假全天 | 灰色 |
+| `leave_half_office` | 请假半天，另半天在办公室 | 黄色 |
+| `leave_half_home` | 请假半天，另半天居家 | 黄色 |
+
+计算规则：
+
+```
+工作日 = 办公室整天 + 居家整天 + 0.5 × 请假半天
+WIO（办公室等效天数）= 办公室整天 + 0.5 × 请假半天且另半天在办公室
+WIO 比例 = WIO / 工作日
+```
+
+- 只有与默认值不同的日期才写入 `attendance_days`；选择默认值会删除该天记录。
+- 所有查询按 JWT 中的用户隔离，唯一索引为 `(userId, date)`。
+- `GET`/`PUT`/`DELETE` 都返回整月 `{ month, days, summary }`；`summary` 含各状态天数、`workDays`、`officeEquivalentDays`（即 WIO）与 `ratio`（当月无工作日时为 `null`）。
+- Android 端统计卡显示「WIO比例」与「WIO X / 工作日 Y 天」；日历格中的 `司`/`家` 表示办公室/居家，黄色表示请假半天。
+- Android 端会把整月响应缓存到本机（按用户 + 月份），先展示缓存再刷新。因缓存直接反序列化 `AttendanceMonth`，修改响应结构时应保持向后兼容：新增字段可以，尽量不要删除或改名已有字段。
+
+```json
+PUT /api/attendance/2026-11-03
+{ "status": "leave_half_office" }
+```
 
 ### 账号规则
 
@@ -337,7 +373,6 @@ curl https://<app>.azurewebsites.net/api/health
 - `wx.request` 的合法域名必须是 **HTTPS**，不能带端口；把它指向 App Service 的域名或绑定到 App Service 的自定义域名。
 - 若使用默认的 `*.azurewebsites.net` 域名，中国大陆主体的小程序域名备案通常无法通过；建议在 App Service 绑定自有域名并完成备案。
 - 登录页调用 `wx.login()`，把 code 发给 `/api/auth/wechat-login`（静默登录）。若后续升级为组织主体并开通手机号权限，可切到 `/api/auth/login` + `getPhoneNumber`。
-- 前端工程在 `doraemon-app/`，`utils/config.js` 已写入当前 App Service 域名；也可在小程序「我的 → 服务设置」里随时修改。
 
 ### 5. 常见部署问题
 

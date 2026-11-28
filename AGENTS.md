@@ -57,6 +57,7 @@ src/common/                     @Public(), @CurrentUser(), guards, filters, inte
 src/modules/auth/               WeChat + password login, access_token cache, JWT strategy
 src/modules/invites/            single-use invite codes for password registration
 src/modules/users/              user profile + User schema
+src/modules/attendance/         WIO attendance: per-day states + monthly ratio
 src/modules/health/             /api/health (Mongo ping), /api/health/live
 src/scripts/create-invites.ts   local-only invite generator (never an HTTP route)
 deploy/                         Bicep, parameter files, deploy/OIDC scripts
@@ -107,6 +108,29 @@ deploy/                         Bicep, parameter files, deploy/OIDC scripts
   error envelope. Error `code` equals the HTTP status.
 - Do not return Mongoose documents directly; map to explicit DTO/profile shapes
   (`toUserProfile`).
+
+**Attendance tool**
+
+- Dates are plain `YYYY-MM-DD` strings in `attendance_days`; weekday lookup uses
+  UTC (`new Date('...T00:00:00Z')`), so the server timezone never matters.
+- Weekdays default to `home`, weekends to `holiday`. Store only deviations from
+  the default (unique `(userId, date)`); choosing the default deletes the row.
+  Do not materialize default days.
+- `workDays = office + home + 0.5 × leaveHalf`;
+  `officeEquivalentDays = office + 0.5 × leaveHalfOffice`;
+  `ratio = officeEquivalentDays / workDays` (`null` when `workDays` is 0).
+  The server recomputes and returns the month summary; clients must not
+  duplicate this formula. The Android UI calls `officeEquivalentDays` **WIO**
+  (Work In Office) and displays `WIO / workDays` as the ratio.
+- Half-day leave must say where the other half was (`leave_half_office` /
+  `leave_half_home`). `holiday` and `leave_full` are excluded from `workDays`.
+  The calendar cell shows 司/家 for the worked half; yellow itself means
+  half-day leave.
+- Android caches the whole `AttendanceMonth` payload on disk (keyed by user +
+  month, cache-first then refresh). Keep the response backwards compatible:
+  add fields, don't remove or rename existing ones, or previously cached
+  payloads stop decoding.
+- Every attendance query is scoped by the JWT `userId`.
 
 **Configuration**
 
