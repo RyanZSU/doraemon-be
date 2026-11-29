@@ -58,6 +58,7 @@ src/modules/auth/               WeChat + password login, access_token cache, JWT
 src/modules/invites/            single-use invite codes for password registration
 src/modules/users/              user profile + User schema
 src/modules/attendance/         WIO attendance: per-day states + monthly ratio
+src/modules/checkin/            local-first kid check-in snapshot backup
 src/modules/diary/              zero-knowledge encrypted diary storage
 src/modules/health/             /api/health (Mongo ping), /api/health/live
 src/scripts/create-invites.ts   local-only invite generator (never an HTTP route)

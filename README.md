@@ -56,6 +56,7 @@ src/
     invites/                   一次性邀请码（注册门槛）
     users/                     用户资料、User Schema
     attendance/                每月出勤日历与回办公室比例统计
+    checkin/                   每日打卡（本地优先，整份账号数据云端备份）
     diary/                     零知识加密日记（仅存密文）
     health/                    /api/health（含 Mongo ping）、/api/health/live
   scripts/create-invites.ts    本地生成邀请码（不暴露成 HTTP 接口）
@@ -124,6 +125,8 @@ npm run start:dev
 | GET | `/api/attendance/{month}` | Bearer | 某月出勤日历与统计（`month` 如 `2026-11`） |
 | PUT | `/api/attendance/{date}` | Bearer | 设置某天状态，返回整月日历与统计 |
 | DELETE | `/api/attendance/{date}` | Bearer | 清除某天标记，恢复默认 |
+| GET | `/api/checkin` | Bearer | 获取当前账号的打卡数据备份 |
+| PUT | `/api/checkin` | Bearer | 上传/覆盖当前账号的打卡数据备份 |
 | GET | `/api/diary` | Bearer | 获取加密日记全量与密钥校验块 |
 | PUT | `/api/diary/vault` | Bearer | 初始化日记密钥校验块（每个用户仅一次） |
 | PUT | `/api/diary/entries` | Bearer | 批量上传加密日记（每批最多 20 条） |
@@ -227,6 +230,30 @@ WIO 比例 = WIO / 工作日
 PUT /api/attendance/2026-11-03
 { "status": "leave_half_office" }
 ```
+
+### 每日打卡（本地优先 + 云端备份）
+
+Android 端的儿童任务打卡：小朋友 → 任务 → 每日打卡 → 积分流水 → 兑换游戏时间。数据以手机本地 JSON 为准，每次修改后把整份账号快照上传到 `checkin_backups`（每个用户一条）作为灾备；换机或重装且本地为空时自动从云端恢复。
+
+- 服务端不拆解业务字段，只校验基本形状（至少一个小朋友、`data` 为对象），其余原样保存，客户端可自行演进字段。
+- 上传是整份覆盖（last-write-wins）；唯一索引 `(userId)`，所有查询按 JWT `userId` 隔离。
+- 首次启动如果离线，客户端会先建本地种子并标记“待对账”，在成功确认云端状态前不会上传，避免覆盖已有备份。
+- 客户端还保留剪贴板备份（导出/导入），字段与旧微信小程序 `kid-checkin` 备份格式兼容。
+
+```json
+PUT /api/checkin
+{
+  "exportedAt": 1764489600000,
+  "data": {
+    "activeId": "kid_...",
+    "settings": { "pointsPerBlock": 10, "minutesPerBlock": 15 },
+    "kids": [{ "id": "kid_...", "name": "宝贝", "avatar": "🐻", "color": "#FF8A3D", "createdAt": 1 }],
+    "data": { "kid_...": { "tasks": [], "checkins": [], "ledger": [], "redemptions": [] } }
+  }
+}
+```
+
+`GET /api/checkin` 返回 `{ "exists": boolean, "data": {...} | null, "updatedAt": "..." | null }`。
 
 ### 日记（零知识加密）
 

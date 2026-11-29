@@ -9,6 +9,7 @@ import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { CheckinModule } from './modules/checkin/checkin.module.js';
 import { DiaryModule } from './modules/diary/diary.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -25,6 +26,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     UsersModule,
     AttendanceModule,
+    CheckinModule,
     DiaryModule,
     HealthModule,
   ],
