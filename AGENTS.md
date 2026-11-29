@@ -58,6 +58,7 @@ src/modules/auth/               WeChat + password login, access_token cache, JWT
 src/modules/invites/            single-use invite codes for password registration
 src/modules/users/              user profile + User schema
 src/modules/attendance/         WIO attendance: per-day states + monthly ratio
+src/modules/diary/              zero-knowledge encrypted diary storage
 src/modules/health/             /api/health (Mongo ping), /api/health/live
 src/scripts/create-invites.ts   local-only invite generator (never an HTTP route)
 deploy/                         Bicep, parameter files, deploy/OIDC scripts
@@ -131,6 +132,26 @@ deploy/                         Bicep, parameter files, deploy/OIDC scripts
   add fields, don't remove or rename existing ones, or previously cached
   payloads stop decoding.
 - Every attendance query is scoped by the JWT `userId`.
+
+**Diary tool (zero-knowledge)**
+
+- The server must never receive, derive, log or return diary plaintext or the
+  diary key. `iv`/`payload` are opaque Base64 AES-256-GCM blobs; never add
+  plaintext columns (content, tags, dates) or a key endpoint.
+- `diary_vaults` holds one `keyCheck` blob per user, used only to verify an
+  imported key. `PUT /api/diary/vault` is create-once: an existing vault returns
+  409 and must not be replaced; entries require a vault to exist.
+- Uniqueness: one vault per `userId`; one entry per `(userId, clientId)`. All
+  queries filter by the JWT `userId`.
+- Validate `clientId` (UUID-like) and reject non-Base64/oversized blobs. The
+  JSON body limit is 2mb (`main.ts`); bulk uploads are capped at 20 entries.
+- The Android client keeps decrypted entries locally and treats the server as
+  an encrypted backup. An empty local store is restored from the server;
+  otherwise local data is pushed and server-only entries are deleted. A keyCheck
+  mismatch must block writes, not overwrite the server.
+- Old `D:\src\diary` data is SQLCipher + app-private Keystore; direct migration
+  is impossible. Migration is the old app's plaintext JSON export → new app
+  import → client re-encryption. Never import that JSON on the server.
 
 **Configuration**
 
@@ -209,5 +230,7 @@ deploy/                         Bicep, parameter files, deploy/OIDC scripts
   as an account identifier; WeChat IDs remain untrusted everywhere.
 - Don't add broad e2e suites that require a live database; unit tests should
   stay hermetic and e2e stays opt-in via `MONGODB_URI`.
+- Don't store diary plaintext, accept client keys, replace an existing diary
+  vault, or log request bodies for `/api/diary`.
 - Don't deploy with placeholder WeChat credentials or a test JWT secret.
 - Don't commit build output (`dist/`), logs or local environment files.

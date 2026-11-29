@@ -61,8 +61,8 @@ map documents to explicit shapes (`toUserProfile`). The JWT payload is
 phone+password), `invites` (single-use codes, CLI-only issuance), `users`
 (profile + index sync), `attendance` (WIO Tracker: per-day
 office/home/holiday/leave states, computed month defaults and the
-office-equivalent/ratio summary), `health` (live vs Mongo-ping readiness). A new
-tool
+office-equivalent/ratio summary), `diary` (zero-knowledge encrypted entries and
+vault key checks), `health` (live vs Mongo-ping readiness). A new tool
 (check-in, diary, …) is a new module registered in `AppModule`, with every query
 scoped by `@CurrentUser().userId` and unit tests mocking the Mongoose model.
 

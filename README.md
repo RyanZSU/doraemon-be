@@ -1,6 +1,6 @@
 # doraemon-be
 
-微信小程序「家用百宝箱」的后端服务。首批功能是**微信登录 + 用户资料**，以及**每月回办公室比例统计**；后续以模块方式陆续加入打卡、日记等小工具。
+微信小程序「家用百宝箱」的后端服务。当前功能是**微信登录 + 用户资料**、**每月回办公室比例统计（WIO Tracker）**，以及**零知识加密日记**；后续以模块方式陆续加入打卡等小工具。
 
 - **技术栈**：NestJS 12（TypeScript，ESM）+ Mongoose 9 + JWT
 - **数据库**：Azure DocumentDB（MongoDB vCore，原 Azure Cosmos DB for MongoDB vCore）
@@ -56,6 +56,7 @@ src/
     invites/                   一次性邀请码（注册门槛）
     users/                     用户资料、User Schema
     attendance/                每月出勤日历与回办公室比例统计
+    diary/                     零知识加密日记（仅存密文）
     health/                    /api/health（含 Mongo ping）、/api/health/live
   scripts/create-invites.ts    本地生成邀请码（不暴露成 HTTP 接口）
 deploy/
@@ -123,6 +124,11 @@ npm run start:dev
 | GET | `/api/attendance/{month}` | Bearer | 某月出勤日历与统计（`month` 如 `2026-11`） |
 | PUT | `/api/attendance/{date}` | Bearer | 设置某天状态，返回整月日历与统计 |
 | DELETE | `/api/attendance/{date}` | Bearer | 清除某天标记，恢复默认 |
+| GET | `/api/diary` | Bearer | 获取加密日记全量与密钥校验块 |
+| PUT | `/api/diary/vault` | Bearer | 初始化日记密钥校验块（每个用户仅一次） |
+| PUT | `/api/diary/entries` | Bearer | 批量上传加密日记（每批最多 20 条） |
+| PUT | `/api/diary/entries/{clientId}` | Bearer | 上传/更新一条加密日记 |
+| DELETE | `/api/diary/entries/{clientId}` | Bearer | 删除一条加密日记 |
 | GET | `/api/health/live` | 否 | 存活检查（不查库） |
 | GET | `/api/health` | 否 | 就绪检查（Mongo ping，失败返回 503） |
 
@@ -221,6 +227,24 @@ WIO 比例 = WIO / 工作日
 PUT /api/attendance/2026-11-03
 { "status": "leave_half_office" }
 ```
+
+### 日记（零知识加密）
+
+服务端只保存客户端用 **AES-256-GCM** 生成的 Base64 `iv` / `payload`，不接触明文内容、标签或日期；也没有任何接收或返回密钥的接口。
+
+- **密钥**：客户端首次启用时随机生成 256-bit 密钥，使用 Android Keystore 中“需指纹/锁屏密码认证”的密钥包裹；用户必须自行备份。密钥丢失后，服务器上的密文无法恢复。
+- **本地**：客户端把日记和草稿分别写入 AES-GCM 加密的 JSON 文件；编辑时 600ms 防抖落盘，退后台或离开编辑页时立即保存草稿；退后台/离开日记页自动锁定。
+- **密钥校验**：`diary_vaults` 存的是固定标记的密文（`keyCheck`）。导入密钥时先用它验证是否匹配。`PUT /api/diary/vault` 每个用户只能初始化一次，已存在返回 **409**；客户端应改为“导入已有密钥”。
+- **同步**：本地优先。保存先写本地再增量上传；解锁后对账：本地为空则从服务器恢复，否则推送本地数据并删除服务器上多出的条目。密钥与服务器不匹配时客户端拒绝写入，避免把两种密钥的数据混在一起。
+- **迁移**：旧日记 App 的 SQLCipher + Keystore 数据无法被新 App 直接读取。请在旧 App 菜单选择“导出备份”，再在新 App「设置与密钥 → 迁移旧日记」选择该 JSON；旧备份是明文，导入后请删除。
+- **限制**：请求体上限提升到 2mb；批量接口每批最多 20 条（客户端按 10 条一批上传）。
+
+```json
+PUT /api/diary/entries/8d2f6c1e-...
+{ "iv": "base64-iv", "payload": "base64-ciphertext" }
+```
+
+`GET /api/diary` 返回 `{ "keyCheck": { "iv", "payload" } | null, "entries": [{ "clientId", "iv", "payload", "updatedAt" }] }`。
 
 ### 账号规则
 
