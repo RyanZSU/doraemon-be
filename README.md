@@ -1,6 +1,6 @@
 # doraemon-be
 
-微信小程序「家用百宝箱」的后端服务。当前功能是**微信登录 + 用户资料**、**每月回办公室比例统计（WIO Tracker）**，以及**零知识加密日记**；后续以模块方式陆续加入打卡等小工具。
+「家用百宝箱」的后端服务（微信小程序与 Android 客户端共用）。当前功能是**微信登录 + 用户资料**、**每月回办公室比例统计（WIO Tracker）**、**每日打卡的云端备份**，以及**零知识加密日记**；其余小工具以模块方式继续加入。
 
 - **技术栈**：NestJS 12（TypeScript，ESM）+ Mongoose 9 + JWT
 - **数据库**：Azure DocumentDB（MongoDB vCore，原 Azure Cosmos DB for MongoDB vCore）
@@ -435,10 +435,10 @@ curl https://<app>.azurewebsites.net/api/health
 
 ## 新增一个工具模块
 
-以「打卡」为例：
+参考现有的 `src/modules/checkin/`：
 
-1. `src/modules/checkin/` 下创建 `checkin.module.ts`、`checkin.controller.ts`、`checkin.service.ts`、`schemas/checkin.schema.ts`、`dto/`。
-2. 在模块里 `MongooseModule.forFeature([{ name: Checkin.name, schema: CheckinSchema }])`。
+1. `src/modules/<tool>/` 下创建 module / controller / service / types，以及 `schemas/` 和 `dto/`。
+2. 在模块里 `MongooseModule.forFeature([{ name: Model.name, schema: ModelSchema }])`；需要唯一约束时在 schema 上建索引（例如 `checkin_backups` 的 `userId` 唯一索引）。
 3. Controller 用 `@CurrentUser()` 取当前用户 `userId`，作为所有业务数据的归属字段。
 4. 在 `AppModule.imports` 注册模块。
 5. 写针对 service 的 Vitest 单元测试（mock Model），不需要真实数据库。

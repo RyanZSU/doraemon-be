@@ -11,8 +11,8 @@ rules, invariants and environment traps that are easy to get wrong.
 - Users log in with WeChat. **Silent login (`/auth/wechat-login`) is the
   default**: the openid from `jscode2session` is the account identity, which
   works for personal-subject mini programs. The phone-based `/auth/login`
-  remains available for certified organisation subjects. Each future tool
-  (check-in, diary, …) is added as a module.
+  remains available for certified organisation subjects. Each tool
+  (attendance, check-in, diary, …) is a module.
 - Because the mini program is not published yet, Android (and a future iOS app)
   use **invite-gated phone + password accounts** (`/auth/register`,
   `/auth/password-login`). Phone + password is the client-agnostic account
@@ -133,6 +133,24 @@ deploy/                         Bicep, parameter files, deploy/OIDC scripts
   add fields, don't remove or rename existing ones, or previously cached
   payloads stop decoding.
 - Every attendance query is scoped by the JWT `userId`.
+
+**Check-in tool (local-first backup)**
+
+- The Android client is authoritative: kids, tasks, check-ins, the points
+  ledger, redemptions and the points↔minutes rule live in the app-private
+  `checkin-data.json`. The server stores one opaque whole-account snapshot per
+  user in `checkin_backups` (unique `userId`) and the client restores it only
+  when the device has no local data.
+- `GET /api/checkin` returns `{ exists, data, updatedAt }`; `PUT /api/checkin`
+  replaces the snapshot (last-write-wins). The server must not interpret or
+  merge nested fields; validate only the basic shape (non-empty `kids`, object
+  `data`) and keep every query scoped by the JWT `userId`.
+- The snapshot JSON uses the old mini program's `kid-checkin` export shape
+  (`app`, `activeId`, `settings`, `kids`, `data`). The Android client also
+  supports clipboard import/export of that shape.
+- This payload is a plaintext disaster-recovery backup. The zero-knowledge
+  rules apply only to the diary; do not add a separate key/vault flow for
+  check-in data.
 
 **Diary tool (zero-knowledge)**
 
