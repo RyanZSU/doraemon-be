@@ -59,6 +59,7 @@ src/modules/invites/            single-use invite codes for password registratio
 src/modules/users/              user profile + User schema
 src/modules/attendance/         WIO attendance: per-day states + monthly ratio
 src/modules/checkin/            local-first kid check-in snapshot backup
+src/modules/pomodoro/           local-first Pomodoro settings/history backup
 src/modules/diary/              zero-knowledge encrypted diary storage
 src/modules/health/             /api/health (Mongo ping), /api/health/live
 src/scripts/create-invites.ts   local-only invite generator (never an HTTP route)
@@ -151,6 +152,23 @@ deploy/                         Bicep, parameter files, deploy/OIDC scripts
 - This payload is a plaintext disaster-recovery backup. The zero-knowledge
   rules apply only to the diary; do not add a separate key/vault flow for
   check-in data.
+
+**Pomodoro tool (local-first backup)**
+
+- The Android client owns the timer. Only `settings` and completed focus
+  `sessions` are uploaded; the active countdown, deadline, remaining time and
+  cycle count stay device-local and must never appear in the backup payload.
+- One opaque snapshot per user in `pomodoro_backups` (unique `userId`).
+  `GET /api/pomodoro` returns `{ exists, data, updatedAt }`; `PUT
+  /api/pomodoro` replaces the snapshot (steady-state last-write-wins).
+- Validate only the basic shape: `data.settings` is an object, `data.sessions`
+  is an array of at most 1000 objects, and every session has a non-empty
+  string `id`. Preserve unknown nested fields; do not merge sessions on the
+  server.
+- The client merges a pending offline restore by unioning sessions by `id` and
+  choosing the newer `settingsUpdatedAt`; the server does not do this merge.
+- Scope every query by the JWT `userId`. This is a plaintext disaster-recovery
+  backup; the zero-knowledge rules apply only to the diary.
 
 **Diary tool (zero-knowledge)**
 

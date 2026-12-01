@@ -12,6 +12,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CheckinModule } from './modules/checkin/checkin.module.js';
 import { DiaryModule } from './modules/diary/diary.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { PomodoroModule } from './modules/pomodoro/pomodoro.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
@@ -28,6 +29,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AttendanceModule,
     CheckinModule,
     DiaryModule,
+    PomodoroModule,
     HealthModule,
   ],
   controllers: [AppController],

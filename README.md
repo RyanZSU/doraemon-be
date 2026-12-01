@@ -1,6 +1,6 @@
 # doraemon-be
 
-「家用百宝箱」的后端服务（微信小程序与 Android 客户端共用）。当前功能是**微信登录 + 用户资料**、**每月回办公室比例统计（WIO Tracker）**、**每日打卡的云端备份**，以及**零知识加密日记**；其余小工具以模块方式继续加入。
+「家用百宝箱」的后端服务（微信小程序与 Android 客户端共用）。当前功能是**微信登录 + 用户资料**、**每月回办公室比例统计（WIO Tracker）**、**每日打卡的云端备份**、**番茄钟设置与专注记录的云端备份**，以及**零知识加密日记**；其余小工具以模块方式继续加入。
 
 - **技术栈**：NestJS 12（TypeScript，ESM）+ Mongoose 9 + JWT
 - **数据库**：Azure DocumentDB（MongoDB vCore，原 Azure Cosmos DB for MongoDB vCore）
@@ -57,6 +57,7 @@ src/
     users/                     用户资料、User Schema
     attendance/                每月出勤日历与回办公室比例统计
     checkin/                   每日打卡（本地优先，整份账号数据云端备份）
+    pomodoro/                  番茄钟设置与专注记录的云端备份
     diary/                     零知识加密日记（仅存密文）
     health/                    /api/health（含 Mongo ping）、/api/health/live
   scripts/create-invites.ts    本地生成邀请码（不暴露成 HTTP 接口）
@@ -127,6 +128,8 @@ npm run start:dev
 | DELETE | `/api/attendance/{date}` | Bearer | 清除某天标记，恢复默认 |
 | GET | `/api/checkin` | Bearer | 获取当前账号的打卡数据备份 |
 | PUT | `/api/checkin` | Bearer | 上传/覆盖当前账号的打卡数据备份 |
+| GET | `/api/pomodoro` | Bearer | 获取当前账号的番茄钟设置与专注记录备份 |
+| PUT | `/api/pomodoro` | Bearer | 上传/覆盖当前账号的番茄钟设置与专注记录 |
 | GET | `/api/diary` | Bearer | 获取加密日记全量与密钥校验块 |
 | PUT | `/api/diary/vault` | Bearer | 初始化日记密钥校验块（每个用户仅一次） |
 | PUT | `/api/diary/entries` | Bearer | 批量上传加密日记（每批最多 20 条） |
@@ -254,6 +257,46 @@ PUT /api/checkin
 ```
 
 `GET /api/checkin` 返回 `{ "exists": boolean, "data": {...} | null, "updatedAt": "..." | null }`。
+
+### 番茄钟（本地优先 + 云端备份）
+
+Android 端的专注计时工具只备份**设置**和**已完成的专注记录**；正在进行的倒计时状态保存在手机本机，不上传。
+
+- `GET|PUT /api/pomodoro`；每个用户一条 `pomodoro_backups` 文档，唯一索引 `userId`。
+- 上传是整份覆盖（steady-state last-write-wins）。客户端在“云端暂时不可用”时先保存本地，之后恢复时按专注记录 `id` 合并，并选择 `settingsUpdatedAt` 较新的设置，再把合并结果上传。
+- 服务端只做基本形状校验（`settings` 为对象、`sessions` 为数组、每条 session 有非空 `id`，最多 1000 条），不解释嵌套字段。
+- 该数据是明文灾备，不具备日记那样的零知识加密。
+
+```json
+PUT /api/pomodoro
+{
+  "exportedAt": 1764576000000,
+  "data": {
+    "settings": {
+      "focusMinutes": 25,
+      "shortBreakMinutes": 5,
+      "longBreakMinutes": 15,
+      "longBreakInterval": 4,
+      "autoStartBreaks": true,
+      "autoStartFocus": false,
+      "soundEnabled": true,
+      "vibrationEnabled": true
+    },
+    "sessions": [
+      {
+        "id": "ps_...",
+        "startedAt": 1764570000000,
+        "completedAt": 1764571500000,
+        "durationMinutes": 25,
+        "label": "写周报"
+      }
+    ],
+    "settingsUpdatedAt": 1764575000000
+  }
+}
+```
+
+`GET /api/pomodoro` 返回 `{ "exists": boolean, "data": {...} | null, "updatedAt": "..." | null }`。
 
 ### 日记（零知识加密）
 
