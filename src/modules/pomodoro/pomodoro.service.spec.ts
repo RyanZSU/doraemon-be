@@ -102,6 +102,26 @@ describe('PomodoroService', () => {
     expect(update.$set.clientExportedAt).toBeGreaterThan(0);
   });
 
+  it('accepts a settings-only backup with no sessions', async () => {
+    const updatedAt = new Date('2026-12-01T08:07:00.000Z');
+    stubUpsert({ updatedAt });
+
+    const result = await service.saveBackup('user-1', {
+      data: { settings: payload.settings, sessions: [] },
+    });
+
+    expect(result).toEqual({ updatedAt: updatedAt.toISOString() });
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+      { userId: 'user-1' },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          data: { settings: payload.settings, sessions: [] },
+        }),
+      }),
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+  });
+
   it('rejects a snapshot without settings', async () => {
     await expect(
       service.saveBackup('user-1', { data: { sessions: [] } }),
